@@ -18,8 +18,15 @@ async function connectDB(uriOverride) {
     throw new Error('MONGODB_URI environment variable is not set');
   }
 
-  if (cached.conn && cached.uri === uri && mongoose.connection.readyState === 1) {
+  const state = mongoose.connection.readyState;
+  if (cached.conn && cached.uri === uri && state === 1) {
     return cached.conn;
+  }
+
+  // If the connection dropped or disconnected, discard the stale cached promise.
+  if (state === 0 || state === 3) {
+    cached.conn = null;
+    cached.promise = null;
   }
 
   if (!cached.promise || cached.uri !== uri) {
@@ -27,6 +34,7 @@ async function connectDB(uriOverride) {
     cached.promise = mongoose
       .connect(uri, {
         bufferCommands: false,
+        serverSelectionTimeoutMS: 5000,
       })
       .then((mongooseInstance) => mongooseInstance.connection)
       .catch((err) => {

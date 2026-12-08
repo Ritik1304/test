@@ -27,7 +27,25 @@ app.use('/api', async (req, res, next) => {
     await connectDB();
     next();
   } catch (err) {
-    next(err);
+    console.error('Database connection error:', err);
+    if (!process.env.MONGODB_URI) {
+      return next(
+        new HttpError(503, 'Database not configured: MONGODB_URI environment variable is missing')
+      );
+    }
+    if (err && err.name === 'MongooseServerSelectionError') {
+      return next(
+        new HttpError(
+          503,
+          'Could not connect to MongoDB Atlas (check Network Access 0.0.0.0/0 and MONGODB_URI)'
+        )
+      );
+    }
+    const safeMsg = String(err && err.message ? err.message : 'Connection failed').replace(
+      /mongodb(\+srv)?:\/\/[^\s]+/gi,
+      'mongodb://$REDACTED'
+    );
+    return next(new HttpError(503, `Database connection error: ${safeMsg}`));
   }
 });
 
